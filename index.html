@@ -1,0 +1,2395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Debian 13 · Redmi K40S 露西动态时钟与监控副屏</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #07070a;
+      color: #e2e8f0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ==================== 桌面预览调试台（真机横屏打开自动隐藏） ==================== */
+    .preview-shell {
+      min-height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 10px 12px 18px;
+      gap: 10px;
+    }
+
+    .preview-toolbar {
+      width: 100%;
+      max-width: 910px;
+      background: #111218;
+      border: 1px solid #232533;
+      border-radius: 10px;
+      padding: 7px 11px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 7px;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    .toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .toolbar-label {
+      color: #64748b;
+      font-weight: 500;
+      margin-right: 2px;
+    }
+
+    .tb-btn {
+      background: #181a24;
+      color: #cbd5e1;
+      border: 1px solid #2a2d3d;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .tb-btn:hover {
+      border-color: #434861;
+      background: #202330;
+    }
+
+    .tb-btn.active {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.48);
+      color: #7dd3fc;
+    }
+
+    .tb-btn.warn-active {
+      background: rgba(244, 63, 94, 0.16);
+      border-color: rgba(244, 63, 94, 0.5);
+      color: #fb7185;
+    }
+
+    /* ==================== K40S 20:9 (873×393) 物理仿真外框 ==================== */
+    .stage-scaler {
+      width: 100%;
+      max-width: 910px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      overflow: hidden;
+    }
+
+    .k40s-bezel {
+      position: relative;
+      width: 897px;
+      height: 417px;
+      padding: 12px;
+      border-radius: 28px;
+      background: linear-gradient(145deg, #1d1f29, #0b0c10);
+      box-shadow:
+        0 0 0 1px #2e3142,
+        0 22px 55px rgba(0, 0, 0, 0.78);
+      transform-origin: top center;
+      flex-shrink: 0;
+    }
+
+    .hw-btn-vol, .hw-btn-pwr {
+      position: absolute;
+      height: 3px;
+      background: #2d3040;
+      border-radius: 2px 2px 0 0;
+      transition: all 0.25s ease;
+    }
+    .k40s-bezel[data-orientation="left"] .hw-btn-vol { top: -3px; left: 210px; width: 58px; }
+    .k40s-bezel[data-orientation="left"] .hw-btn-pwr { top: -3px; left: 292px; width: 34px; }
+    .k40s-bezel[data-orientation="right"] .hw-btn-vol { bottom: -3px; right: 210px; width: 58px; border-radius: 0 0 2px 2px; }
+    .k40s-bezel[data-orientation="right"] .hw-btn-pwr { bottom: -3px; right: 292px; width: 34px; border-radius: 0 0 2px 2px; }
+
+    /* K40S 2.76mm 居中前摄物理挖孔仿真层 */
+    .k40s-punch-hole {
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 38%, #1a2230 0%, #090b10 45%, #000000 75%);
+      box-shadow: 0 0 0 1.5px #040406, inset 0 0 3px rgba(56, 189, 248, 0.25);
+      z-index: 60;
+      pointer-events: none;
+      top: 50%;
+      transform: translateY(-50%);
+    }
+    .k40s-bezel[data-orientation="left"] .k40s-punch-hole { left: 20px; }
+    .k40s-bezel[data-orientation="right"] .k40s-punch-hole { right: 20px; }
+
+    /* 30px 挖孔避让走廊参考线 */
+    .safezone-guide {
+      position: absolute;
+      top: 12px;
+      bottom: 12px;
+      width: 30px;
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(56, 189, 248, 0.08),
+        rgba(56, 189, 248, 0.08) 4px,
+        transparent 4px,
+        transparent 8px
+      );
+      z-index: 50;
+      pointer-events: none;
+      display: none;
+    }
+    .show-guide .safezone-guide { display: block; }
+    .k40s-bezel[data-orientation="left"] .safezone-guide {
+      left: 12px;
+      border-right: 1px dashed rgba(56, 189, 248, 0.48);
+    }
+    .k40s-bezel[data-orientation="right"] .safezone-guide {
+      right: 12px;
+      border-left: 1px dashed rgba(56, 189, 248, 0.48);
+    }
+
+    /* 真机全屏 1:1 铺满模式 */
+    body.fullscreen-device { background: #000000; overflow: hidden; }
+    body.fullscreen-device .preview-toolbar,
+    body.fullscreen-device .preview-hint,
+    body.fullscreen-device .k40s-punch-hole,
+    body.fullscreen-device .safezone-guide,
+    body.fullscreen-device .hw-btn-vol,
+    body.fullscreen-device .hw-btn-pwr { display: none !important; }
+    body.fullscreen-device .preview-shell { padding: 0; height: 100vh; }
+    body.fullscreen-device .stage-scaler { max-width: none; width: 100vw; height: 100vh; }
+    body.fullscreen-device .k40s-bezel {
+      width: 100vw; height: 100vh; padding: 0;
+      border-radius: 0; background: #000; box-shadow: none; transform: none !important;
+    }
+    body.fullscreen-device .oled-dashboard { width: 100vw; height: 100vh; border-radius: 0; }
+
+    .exit-fs-fab {
+      display: none;
+      position: fixed;
+      bottom: 8px;
+      right: 8px;
+      z-index: 100;
+      background: rgba(16, 18, 28, 0.85);
+      border: 1px solid #2e3244;
+      color: #94a3b8;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    body.fullscreen-device .exit-fs-fab { display: inline-flex; }
+
+    /* ==================== OLED 仪表盘核心容器 ==================== */
+    .oled-dashboard {
+      --oled-bg: #000000;
+      --oled-card: rgba(9, 12, 22, 0.73);
+      --oled-card-alt: rgba(14, 18, 32, 0.68);
+      --oled-border: rgba(148, 163, 248, 0.17);
+      --oled-text: #e2e8f0;
+      --oled-muted: #8b95a9;
+      --c-ok: #2dd4bf;
+      --c-cyan: #38bdf8;
+      --c-indigo: #a78bfa;
+      --c-warn: #f59e0b;
+      --c-crit: #fb7185;
+
+      width: 873px;
+      height: 393px;
+      border-radius: 17px;
+      background: var(--oled-bg);
+      color: var(--oled-text);
+      overflow: hidden;
+      position: relative;
+      user-select: none;
+      transition: filter 0.3s ease;
+    }
+
+    .oled-dashboard.night-dim {
+      filter: brightness(0.56) contrast(0.95);
+    }
+
+    /* ==================== Wallpaper Engine (2868848122) 实时粒子画布层 ==================== */
+    .we-canvas-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      background: #000000;
+    }
+
+    #weLiveCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 遮罩随视图自动过渡：动态时钟页高透清晰，监控数据页压暗保对比度，挖孔侧始终渐隐为 #000000 */
+    .we-scrim {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      transition: background 0.35s ease;
+    }
+
+    /* 时钟页遮罩：仅在挖孔边缘与底部微压暗，完整保留月亮、火箭耀斑、流星与露西立绘 */
+    .oled-dashboard[data-active-tab="clock"][data-hole="left"] .we-scrim {
+      background:
+        linear-gradient(90deg, #000000 0%, rgba(0, 0, 0, 0.55) 4.2%, rgba(0, 0, 0, 0.08) 14%, rgba(0, 0, 0, 0.0) 60%),
+        linear-gradient(180deg, rgba(0, 0, 0, 0.12) 0%, rgba(0, 0, 0, 0.0) 58%, rgba(2, 4, 12, 0.72) 100%);
+    }
+    .oled-dashboard[data-active-tab="clock"][data-hole="right"] .we-scrim {
+      background:
+        linear-gradient(270deg, #000000 0%, rgba(0, 0, 0, 0.55) 4.2%, rgba(0, 0, 0, 0.06) 13%, rgba(0, 0, 0, 0.12) 100%),
+        linear-gradient(180deg, rgba(0, 0, 0, 0.12) 0%, rgba(0, 0, 0, 0.0) 58%, rgba(2, 4, 12, 0.72) 100%);
+    }
+
+    /* 监控页（总览/容器/网络）遮罩：暗透毛玻璃可读性优先 */
+    .oled-dashboard:not([data-active-tab="clock"])[data-hole="left"] .we-scrim {
+      background:
+        linear-gradient(90deg, #000000 0%, rgba(2, 5, 15, 0.84) 38%, rgba(5, 8, 20, 0.68) 100%);
+    }
+    .oled-dashboard:not([data-active-tab="clock"])[data-hole="right"] .we-scrim {
+      background:
+        linear-gradient(270deg, #000000 0%, rgba(4, 7, 18, 0.62) 14%, rgba(3, 6, 16, 0.83) 72%, rgba(0, 0, 0, 0.92) 100%);
+    }
+
+    /* ==================== 像素微移主舞台 + 挖孔安全区 ==================== */
+    .pixel-shift-stage {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      gap: 8px;
+      padding-top: max(8px, env(safe-area-inset-top));
+      padding-bottom: max(8px, env(safe-area-inset-bottom));
+      transition: transform 0.6s ease, padding 0.2s ease;
+    }
+
+    .oled-dashboard[data-hole="left"] .pixel-shift-stage {
+      padding-left: max(30px, env(safe-area-inset-left));
+      padding-right: max(10px, env(safe-area-inset-right));
+    }
+    .oled-dashboard[data-hole="right"] .pixel-shift-stage {
+      padding-left: max(10px, env(safe-area-inset-left));
+      padding-right: max(30px, env(safe-area-inset-right));
+    }
+
+    /* 纯享无边动态时钟模式：隐藏左侧栏与底部胶囊，轻触屏幕任意处唤回 */
+    .oled-dashboard.zen-clock .nav-rail,
+    .oled-dashboard.zen-clock .clock-bottom-dock {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* ==================== 左侧窄图标导航栏（4 视图：时钟 / 总览 / 容器 / 网络） ==================== */
+    .nav-rail {
+      width: 50px;
+      flex-shrink: 0;
+      background: var(--oled-card);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid var(--oled-border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 3px;
+      transition: opacity 0.25s ease;
+    }
+
+    .nav-top, .nav-bottom {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      width: 100%;
+    }
+
+    .conn-dot-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 16px;
+    }
+
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--c-ok);
+      box-shadow: 0 0 8px rgba(45, 212, 191, 0.75);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .nav-btn {
+      position: relative;
+      width: 42px;
+      height: 43px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--oled-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+      font-size: 12px;
+      transition: all 0.15s ease;
+    }
+
+    .nav-btn svg {
+      width: 16px;
+      height: 16px;
+      stroke-width: 1.9;
+    }
+
+    .nav-btn.active {
+      background: rgba(30, 41, 68, 0.65);
+      border-color: rgba(125, 211, 252, 0.32);
+      color: #f1f5f9;
+    }
+
+    .nav-btn.active::before {
+      content: "";
+      position: absolute;
+      left: -1px;
+      top: 11px;
+      bottom: 11px;
+      width: 2.5px;
+      border-radius: 2px;
+      background: var(--c-cyan);
+    }
+
+    .nav-badge {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      min-width: 14px;
+      height: 14px;
+      padding: 0 3px;
+      border-radius: 7px;
+      background: rgba(45, 212, 191, 0.2);
+      color: #5eead4;
+      font-size: 12px;
+      line-height: 14px;
+      text-align: center;
+      transform: scale(0.8);
+      transform-origin: top right;
+    }
+
+    .mini-tool-btn {
+      width: 42px;
+      height: 31px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--oled-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mini-tool-btn svg { width: 14px; height: 14px; }
+    .mini-tool-btn.on {
+      color: #7dd3fc;
+      background: rgba(56, 189, 248, 0.12);
+      border-color: rgba(56, 189, 248, 0.3);
+    }
+
+    /* ==================== 右侧工作区 ==================== */
+    .workspace {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    /* 时钟页隐藏常规顶部状态栏，让满月与夜空完整呈现 */
+    .oled-dashboard[data-active-tab="clock"] .topbar {
+      display: none;
+    }
+
+    .topbar {
+      height: 32px;
+      flex-shrink: 0;
+      background: var(--oled-card);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid var(--oled-border);
+      border-radius: 9px;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .topbar-left, .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .host-tag {
+      font-weight: 600;
+      color: #f1f5f9;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .debian-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #fb7185;
+    }
+
+    .meta-sep { color: rgba(148, 163, 248, 0.22); }
+    .subtle-meta {
+      color: var(--oled-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .capsule {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(15, 20, 35, 0.72);
+      border: 1px solid rgba(148, 163, 248, 0.18);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .temp-cool { color: #5eead4; border-color: rgba(45, 212, 191, 0.3); background: rgba(45, 212, 191, 0.1); }
+    .temp-warm { color: #fbbf24; border-color: rgba(245, 158, 11, 0.38); background: rgba(245, 158, 11, 0.13); }
+    .temp-hot  { color: #fb7185; border-color: rgba(244, 63, 94, 0.48); background: rgba(244, 63, 94, 0.17); }
+
+    .tab-page {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+    }
+    .tab-page.active {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ==================== Tab 0: 动态时钟页 (Wallpaper Engine 沉浸视图) ==================== */
+    .clock-stage {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 4px 6px 2px 4px;
+    }
+
+    /* 精准定位在左上满月下方、火箭耀斑上方的纯净暗夜星空区 (y: 54px..165px)，绝不遮挡月亮、火箭与露西 */
+    .cyber-clock-widget {
+      margin-top: 52px;
+      margin-left: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      max-width: 390px;
+      padding: 8px 14px 8px 10px;
+      border-radius: 16px;
+      background: radial-gradient(ellipse at left center, rgba(8, 12, 26, 0.52) 0%, rgba(8, 12, 26, 0.12) 85%, transparent 100%);
+    }
+
+    /* 月轨平滑扫描秒针环 */
+    .orbital-dial {
+      position: relative;
+      width: 72px;
+      height: 72px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .orbital-dial svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .dial-sec-center {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 1;
+    }
+
+    .dial-sec-num {
+      font-size: 16px;
+      font-weight: 700;
+      color: #bae6fd;
+      text-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+    }
+
+    .dial-sec-lbl {
+      font-size: 12px;
+      color: rgba(186, 230, 253, 0.6);
+      transform: scale(0.78);
+    }
+
+    /* 动态翻页发光数字主体 */
+    .clock-main-col {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .clock-hm-row {
+      display: flex;
+      align-items: baseline;
+      font-size: 48px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: 0.03em;
+      color: #f8fafc;
+      text-shadow:
+        0 0 20px rgba(56, 189, 248, 0.36),
+        0 2px 10px rgba(0, 0, 0, 0.85);
+    }
+
+    .clock-digit {
+      display: inline-block;
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), color 0.26s ease;
+    }
+
+    .clock-digit.flip-pop {
+      transform: translateY(-4px);
+      color: #7dd3fc;
+    }
+
+    .clock-colon {
+      margin: 0 3px;
+      color: #7dd3fc;
+      animation: colonBreath 1s ease-in-out infinite;
+    }
+
+    @keyframes colonBreath {
+      0%, 100% { opacity: 0.95; text-shadow: 0 0 14px rgba(56, 189, 248, 0.7); }
+      50% { opacity: 0.28; text-shadow: none; }
+    }
+
+    .clock-date-line {
+      font-size: 12px;
+      color: #cbd5e1;
+      letter-spacing: 0.06em;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    /* 实时系统脉搏动态频谱条（由 Debian CPU 负载 + 5G 吞吐实时驱动） */
+    .live-spectrum {
+      display: flex;
+      align-items: flex-end;
+      gap: 2.5px;
+      height: 15px;
+      margin-top: 2px;
+    }
+
+    .spec-bar {
+      width: 3px;
+      border-radius: 2px;
+      background: linear-gradient(180deg, #7dd3fc 0%, #a78bfa 100%);
+      opacity: 0.82;
+      transition: height 0.14s ease;
+    }
+
+    /* 时钟页左下悬浮迷你遥测坞（不遮挡右侧露西与烟雾） */
+    .clock-bottom-dock {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      max-width: 505px;
+      background: rgba(8, 11, 22, 0.64);
+      backdrop-filter: blur(9px);
+      -webkit-backdrop-filter: blur(9px);
+      border: 1px solid rgba(148, 163, 248, 0.2);
+      border-radius: 10px;
+      padding: 6px 10px;
+      transition: opacity 0.25s ease;
+    }
+
+    .dock-pills {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+    }
+
+    .dock-pill {
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(16, 22, 38, 0.78);
+      border: 1px solid rgba(148, 163, 248, 0.16);
+      color: #e2e8f0;
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+      white-space: nowrap;
+    }
+    .dock-pill:hover {
+      border-color: rgba(56, 189, 248, 0.55);
+    }
+
+    .zen-toggle-btn {
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      color: #bae6fd;
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    /* ==================== Tab 1: 系统总览 ==================== */
+    .overview-stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      gap: 7px;
+    }
+
+    .overview-grid {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      grid-template-rows: minmax(0, 48fr) minmax(0, 52fr);
+      gap: 7px;
+    }
+
+    .bento-card {
+      background: var(--oled-card);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid var(--oled-border);
+      border-radius: 10px;
+      padding: 7px 9px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+      min-height: 0;
+      transition: border-color 0.25s ease;
+    }
+    .bento-card.alert-border { border-color: rgba(244, 63, 94, 0.58); }
+
+    .col-3 { grid-column: span 3; }
+    .col-4 { grid-column: span 4; }
+    .col-8 { grid-column: span 8; }
+
+    .card-hd {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      font-size: 12px;
+      color: var(--oled-muted);
+    }
+
+    .card-title {
+      font-weight: 600;
+      color: #cbd5e1;
+      white-space: nowrap;
+    }
+
+    .temp-pill {
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 12px;
+      border: 1px solid transparent;
+    }
+
+    .metric-hero {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 5px;
+      margin-top: 2px;
+    }
+
+    .hero-val {
+      font-size: 19px;
+      font-weight: 700;
+      color: #f1f5f9;
+      line-height: 1.1;
+    }
+
+    .hero-sub {
+      font-size: 12px;
+      color: var(--oled-muted);
+      white-space: nowrap;
+    }
+
+    .spark-box { width: 100%; height: 35px; margin-top: 2px; }
+    .spark-box svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+    .bar-track {
+      width: 100%;
+      height: 5px;
+      background: rgba(24, 30, 48, 0.85);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.45s ease, background-color 0.3s ease;
+    }
+
+    .sub-stat-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--oled-muted);
+      margin-top: 2px;
+    }
+
+    .batt-segments {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 3px;
+      height: 7px;
+      margin: 4px 0 2px;
+    }
+    .batt-seg { border-radius: 2px; background: rgba(24, 30, 48, 0.85); }
+    .batt-seg.lit { background: var(--c-ok); }
+    .batt-seg.lit-warn { background: var(--c-warn); }
+
+    .storage-list { display: flex; flex-direction: column; gap: 7px; margin-top: 2px; }
+    .storage-item { display: flex; flex-direction: column; gap: 3px; }
+
+    .net-tri-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .net-chan {
+      background: var(--oled-card-alt);
+      border: 1px solid rgba(148, 163, 248, 0.14);
+      border-radius: 8px;
+      padding: 6px 7px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+    }
+    .net-chan.primary-route { border-color: rgba(56, 189, 248, 0.38); }
+
+    .chan-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      font-size: 12px;
+    }
+    .chan-name {
+      font-weight: 600;
+      color: #f1f5f9;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--c-ok); flex-shrink: 0; }
+    .route-tag {
+      font-size: 12px;
+      padding: 0 5px;
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      transform: scale(0.88);
+      transform-origin: right center;
+      white-space: nowrap;
+    }
+    .route-tag.muted { background: rgba(30, 36, 56, 0.8); color: #8b95a9; }
+
+    .rate-lines { display: flex; flex-direction: column; gap: 1px; font-size: 12px; margin: 2px 0; }
+    .rate-row { display: flex; align-items: center; justify-content: space-between; }
+    .rx-label { color: #38bdf8; }
+    .tx-label { color: #a78bfa; }
+    .mini-wave { width: 100%; height: 24px; }
+    .mini-wave svg { width: 100%; height: 100%; display: block; }
+
+    /* 总览页右侧露西立绘迷你时钟入口卡 */
+    .lucy-dock-card {
+      width: 144px;
+      flex-shrink: 0;
+      border-radius: 10px;
+      border: 1px solid rgba(167, 139, 250, 0.28);
+      background: #050812;
+      position: relative;
+      overflow: hidden;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .lucy-dock-card:hover { border-color: rgba(56, 189, 248, 0.58); }
+    .lucy-dock-portrait {
+      position: absolute;
+      inset: 0;
+      background-repeat: no-repeat;
+      background-size: 315% auto;
+      background-position: 84% 12%;
+    }
+    .lucy-dock-fade {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(4,6,15,0.5) 0%, transparent 25%, rgba(4,6,15,0.12) 64%, rgba(4,6,15,0.93) 88%, #04060e 100%);
+    }
+    .lucy-dock-top, .lucy-dock-bottom { position: relative; z-index: 2; padding: 7px 9px; }
+    .lucy-dock-top { display: flex; align-items: center; justify-content: space-between; }
+    .lucy-tag { font-size: 12px; font-weight: 600; color: #c4b5fd; }
+    .lucy-clock { font-size: 20px; font-weight: 700; color: #f8fafc; line-height: 1.05; }
+    .lucy-hint { font-size: 12px; color: #7dd3fc; margin-top: 2px; display: flex; justify-content: space-between; }
+
+    /* ==================== Tab 2: Docker 容器监控 ==================== */
+    .sub-header {
+      height: 34px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: var(--oled-card);
+      border: 1px solid var(--oled-border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-btn {
+      background: transparent;
+      border: none;
+      color: var(--oled-muted);
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .seg-btn.active { background: rgba(34, 45, 75, 0.78); color: #f1f5f9; font-weight: 600; }
+
+    .table-card {
+      flex: 1;
+      min-height: 0;
+      background: var(--oled-card);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid var(--oled-border);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .dk-thead, .dk-row {
+      display: grid;
+      grid-template-columns: 1.5fr 1.35fr 0.9fr 0.95fr 1.15fr 1.15fr;
+      align-items: center;
+      gap: 8px;
+      padding: 0 12px;
+      font-size: 12px;
+    }
+    .dk-thead {
+      height: 28px;
+      background: rgba(14, 18, 32, 0.85);
+      border-bottom: 1px solid var(--oled-border);
+      color: var(--oled-muted);
+      flex-shrink: 0;
+    }
+    .dk-tbody { flex: 1; min-height: 0; overflow-y: auto; }
+    .dk-tbody::-webkit-scrollbar { width: 4px; }
+    .dk-tbody::-webkit-scrollbar-thumb { background: rgba(148, 163, 248, 0.25); border-radius: 2px; }
+    .dk-row { height: 44px; border-bottom: 1px solid rgba(148, 163, 248, 0.08); }
+    .dk-row:last-child { border-bottom: none; }
+    .dk-name-cell { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .dk-name { font-weight: 600; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .truncate { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--oled-muted); }
+    .state-badge { display: inline-flex; padding: 1px 6px; border-radius: 5px; font-size: 12px; }
+    .st-running { background: rgba(45, 212, 191, 0.14); color: #5eead4; }
+    .st-exited  { background: rgba(148, 163, 184, 0.15); color: #94a3b8; }
+    .st-paused  { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+    .inline-meter { display: flex; flex-direction: column; gap: 3px; }
+
+    /* ==================== Tab 3: 网络详细配置（只读） ==================== */
+    .net-detail-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .net-detail-card {
+      background: var(--oled-card);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid var(--oled-border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+    }
+    .nd-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(148, 163, 248, 0.12);
+    }
+    .nd-title { font-size: 13px; font-weight: 600; color: #f1f5f9; display: flex; align-items: center; gap: 6px; }
+    .iface-chip {
+      font-size: 12px;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: rgba(18, 24, 42, 0.85);
+      border: 1px solid rgba(148, 163, 248, 0.2);
+      color: #cbd5e1;
+    }
+    .kv-list { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; flex: 1; justify-content: space-around; }
+    .kv-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+    .kv-k { color: var(--oled-muted); flex-shrink: 0; }
+    .kv-v { color: #e2e8f0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .copyable {
+      cursor: pointer;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(18, 24, 42, 0.78);
+      border: 1px solid rgba(148, 163, 248, 0.2);
+    }
+    .copyable:hover { border-color: #38bdf8; color: #7dd3fc; }
+    .toast-tip { font-size: 12px; color: #5eead4; opacity: 0; transition: opacity 0.2s ease; }
+    .toast-tip.show { opacity: 1; }
+
+    .preview-hint {
+      max-width: 910px;
+      width: 100%;
+      font-size: 12px;
+      color: #64748b;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 0 4px;
+    }
+
+    @media (pointer: coarse) and (max-height: 450px) and (orientation: landscape) {
+      .preview-toolbar, .preview-hint, .k40s-punch-hole, .safezone-guide, .hw-btn-vol, .hw-btn-pwr { display: none !important; }
+      .preview-shell { padding: 0; height: 100vh; }
+      .stage-scaler { max-width: none; width: 100vw; height: 100vh; }
+      .k40s-bezel { width: 100vw; height: 100vh; padding: 0; border-radius: 0; background: #000; box-shadow: none; transform: none !important; }
+      .oled-dashboard { width: 100vw; height: 100vh; border-radius: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="preview-shell">
+    <!-- 桌面仿真控制栏 -->
+    <div class="preview-toolbar">
+      <div class="toolbar-group">
+        <span class="toolbar-label">K40S 挖孔:</span>
+        <button class="tb-btn active" id="btnHoleLeft" onclick="setHoleSide('left')">左挖孔</button>
+        <button class="tb-btn" id="btnHoleRight" onclick="setHoleSide('right')">右挖孔</button>
+        <button class="tb-btn active" id="btnGuide" onclick="toggleGuide()">安全线</button>
+        <span class="toolbar-label" style="margin-left:4px;">WE 动态特效:</span>
+        <button class="tb-btn active" id="btnFxToggle" onclick="toggleWeParticles()">粒子开启 (流星/尾焰/飘烟)</button>
+        <button class="tb-btn" onclick="spawnManualMeteor()">放一颗流星</button>
+      </div>
+      <div class="toolbar-group">
+        <button class="tb-btn" id="btnShiftDemo" onclick="triggerPixelShift()">微移 (0,0)</button>
+        <button class="tb-btn" id="btnStress" onclick="toggleThermalStress()">高温告警</button>
+        <button class="tb-btn" onclick="toggleFullscreenDevice()">真机全屏</button>
+      </div>
+    </div>
+
+    <!-- 20:9 自适应缩放预览舞台 -->
+    <div class="stage-scaler" id="stageScaler">
+      <div class="k40s-bezel show-guide" id="k40sBezel" data-orientation="left">
+        <div class="hw-btn-vol"></div>
+        <div class="hw-btn-pwr"></div>
+        <div class="k40s-punch-hole" title="Redmi K40S 2.76mm 居中前摄挖孔"></div>
+        <div class="safezone-guide"></div>
+
+        <!-- ==================== K40S OLED 仪表盘本体 (873 × 393) ==================== -->
+        <div class="oled-dashboard" id="oledDashboard" data-hole="left" data-active-tab="clock" onclick="handleDashboardTap(event)">
+          <!-- 解包自 Wallpaper Engine (2868848122) 的 2K 场景 + 5 路实时粒子画布 -->
+          <div class="we-canvas-layer">
+            <canvas id="weLiveCanvas" width="873" height="393"></canvas>
+            <div class="we-scrim"></div>
+          </div>
+
+          <div class="pixel-shift-stage" id="pixelShiftStage">
+            <!-- 左侧窄图标导航栏（新增首栏：动态时钟） -->
+            <nav class="nav-rail" aria-label="主导航">
+              <div class="nav-top">
+                <div class="conn-dot-wrap" title="实时数据流在线">
+                  <span class="pulse-dot" id="connDot"></span>
+                </div>
+                <button class="nav-btn active" data-tab="clock" onclick="switchTab('clock')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+                  <span>时钟</span>
+                </button>
+                <button class="nav-btn" data-tab="overview" onclick="switchTab('overview')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                  <span>总览</span>
+                </button>
+                <button class="nav-btn" data-tab="docker" onclick="switchTab('docker')">
+                  <span class="nav-badge mono" id="navDockerCount">5</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                  <span>容器</span>
+                </button>
+                <button class="nav-btn" data-tab="network" onclick="switchTab('network')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
+                  <span>网络</span>
+                </button>
+              </div>
+
+              <div class="nav-bottom">
+                <button class="mini-tool-btn" id="btnNightDim" onclick="toggleNightDim()" title="夜间极暗微光模式（防烧屏）">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                </button>
+                <button class="mini-tool-btn on" id="btnWakeLock" onclick="toggleWakeLock()" title="屏幕常亮锁 (Screen Wake Lock)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                </button>
+              </div>
+            </nav>
+
+            <!-- 右侧工作区 -->
+            <div class="workspace">
+              <!-- 顶部全局状态条（仅在总览/容器/网络三页展示） -->
+              <header class="topbar">
+                <div class="topbar-left">
+                  <span class="host-tag"><span class="debian-dot"></span>debian13-k40s</span>
+                  <span class="meta-sep">|</span>
+                  <span class="subtle-meta mono">Trixie · 6.12-sm8250</span>
+                  <span class="meta-sep">|</span>
+                  <span class="subtle-meta mono" id="topUptime">运行 14天 06:42</span>
+                </div>
+                <div class="topbar-right">
+                  <span class="capsule temp-cool mono" id="topTempCapsule">SoC 46.5℃</span>
+                  <span class="capsule mono" id="topPowerCapsule">⚡ 84% · +4.5W</span>
+                  <span class="capsule mono" style="color:#8b95a9;" id="topShiftCapsule">OLED防烧屏</span>
+                </div>
+              </header>
+
+              <!-- ==================== Tab 0: 露西月夜动态时钟 (Wallpaper Engine 实时渲染) ==================== -->
+              <section class="tab-page active" id="page-clock">
+                <div class="clock-stage">
+                  <!-- 动态月轨时钟组件：精准悬浮于满月下方、火箭耀斑上方的纯净夜空 -->
+                  <div class="cyber-clock-widget">
+                    <!-- 60fps 平滑扫描月轨秒针环 -->
+                    <div class="orbital-dial">
+                      <svg viewBox="0 0 80 80">
+                        <defs>
+                          <linearGradient id="lunarArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#38bdf8" />
+                            <stop offset="100%" stop-color="#c084fc" />
+                          </linearGradient>
+                        </defs>
+                        <!-- 轨道底环与刻度 -->
+                        <circle cx="40" cy="40" r="33" fill="none" stroke="rgba(148, 163, 248, 0.16)" stroke-width="2" />
+                        <circle cx="40" cy="40" r="28" fill="none" stroke="rgba(148, 163, 248, 0.12)" stroke-width="1" stroke-dasharray="1.5 4.36" />
+                        <!-- 平滑秒针进度弧 -->
+                        <circle id="lunarSecArc" cx="40" cy="40" r="33" fill="none" stroke="url(#lunarArcGrad)" stroke-width="2.6"
+                                stroke-linecap="round" transform="rotate(-90 40 40)"
+                                stroke-dasharray="207.35" stroke-dashoffset="100" />
+                        <!-- 环绕月光彗星点 -->
+                        <circle id="lunarOrbitDot" cx="40" cy="7" r="3.2" fill="#e0f2fe" style="filter: drop-shadow(0 0 5px #38bdf8);" />
+                      </svg>
+                      <div class="dial-sec-center mono">
+                        <span class="dial-sec-num" id="clockSecText">31</span>
+                        <span class="dial-sec-lbl">SEC</span>
+                      </div>
+                    </div>
+
+                    <!-- 翻页发光时分数字 + 日期 + 系统脉搏频谱 -->
+                    <div class="clock-main-col">
+                      <div class="clock-hm-row mono">
+                        <span class="clock-digit" id="dH0">0</span>
+                        <span class="clock-digit" id="dH1">8</span>
+                        <span class="clock-colon">:</span>
+                        <span class="clock-digit" id="dM0">0</span>
+                        <span class="clock-digit" id="dM1">6</span>
+                      </div>
+                      <div class="clock-date-line mono">
+                        <span id="clockDateStr">2026.12.26 · 星期六</span>
+                        <span style="color:#7dd3fc;">// LUCY·NODE</span>
+                      </div>
+                      <!-- 由 Debian 13 CPU + 5G 实时吞吐驱动的 24 段动态频谱条 -->
+                      <div class="live-spectrum" id="clockSpectrum"></div>
+                    </div>
+                  </div>
+
+                  <!-- 左下悬浮迷你遥测坞：点击任意胶囊直达对应监控页 -->
+                  <div class="clock-bottom-dock">
+                    <div class="dock-pills mono">
+                      <span class="dock-pill" id="clkPillCpu" onclick="switchTab('overview')" title="点击查看系统总览">CPU 28.4% · 46.5℃</span>
+                      <span class="dock-pill" id="clkPillMem" onclick="switchTab('overview')" title="点击查看内存与电源">RAM 3.84G · ⚡84%</span>
+                      <span class="dock-pill" id="clkPillNet" onclick="switchTab('network')" style="color:#7dd3fc;" title="点击查看网络详情">5G ↓ 4.82 MB/s</span>
+                      <span class="dock-pill" id="clkPillDk" onclick="switchTab('docker')" title="点击查看 Docker 容器">Docker 5 运行</span>
+                    </div>
+                    <button class="zen-toggle-btn" onclick="enterZenClock(event)" title="隐藏侧边栏与状态条，轻触屏幕恢复">纯享壁纸</button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- ==================== Tab 1: 系统总览 ==================== -->
+              <section class="tab-page" id="page-overview">
+                <div class="overview-stage">
+                  <div class="overview-grid">
+                    <!-- CPU + 温度 -->
+                    <div class="bento-card col-3" id="cardCpu">
+                      <div class="card-hd">
+                        <span class="card-title">CPU · 8核</span>
+                        <span class="temp-pill temp-cool mono" id="cpuTempPill">46.5℃</span>
+                      </div>
+                      <div class="metric-hero">
+                        <span class="hero-val mono" id="cpuPct">28.4%</span>
+                        <span class="hero-sub mono" id="cpuLoad">L:1.12</span>
+                      </div>
+                      <div class="spark-box" id="sparkCpu"></div>
+                    </div>
+
+                    <!-- GPU + 温度 -->
+                    <div class="bento-card col-3" id="cardGpu">
+                      <div class="card-hd">
+                        <span class="card-title">GPU · Adreno</span>
+                        <span class="temp-pill temp-cool mono" id="gpuTempPill">43.8℃</span>
+                      </div>
+                      <div class="metric-hero">
+                        <span class="hero-val mono" id="gpuPct">14.2%</span>
+                        <span class="hero-sub mono" id="gpuFreq">305MHz</span>
+                      </div>
+                      <div class="spark-box" id="sparkGpu"></div>
+                    </div>
+
+                    <!-- 内存 & ZRAM Swap -->
+                    <div class="bento-card col-3">
+                      <div class="card-hd">
+                        <span class="card-title">内存 · RAM</span>
+                        <span class="mono" style="color:#cbd5e1;" id="memPctText">51.3%</span>
+                      </div>
+                      <div class="metric-hero">
+                        <span class="hero-val mono" id="memUsedText">3.84G</span>
+                        <span class="hero-sub mono">/ 7.48G</span>
+                      </div>
+                      <div style="display:flex;flex-direction:column;gap:5px;margin-top:4px;">
+                        <div class="bar-track"><div class="bar-fill" id="memBar" style="width:51.3%;background:#2dd4bf;"></div></div>
+                        <div class="sub-stat-row mono">
+                          <span>ZRAM</span>
+                          <span id="swapText">0.42/4.0G</span>
+                        </div>
+                        <div class="bar-track"><div class="bar-fill" id="swapBar" style="width:10.5%;background:#38bdf8;"></div></div>
+                      </div>
+                    </div>
+
+                    <!-- 电源与电池 (BMS) -->
+                    <div class="bento-card col-3" id="cardPower">
+                      <div class="card-hd">
+                        <span class="card-title">电源 · BMS</span>
+                        <span class="temp-pill temp-cool mono" id="batTempPill">33.6℃</span>
+                      </div>
+                      <div class="metric-hero">
+                        <span class="hero-val mono" id="batPct">84%</span>
+                        <span class="hero-sub mono" id="batPower">+4.58W</span>
+                      </div>
+                      <div class="batt-segments" id="batSegments"></div>
+                      <div class="sub-stat-row mono">
+                        <span id="batModeText" style="color:#2dd4bf;">旁路直供</span>
+                        <span id="batVoltCurr">4.18V·1.1A</span>
+                      </div>
+                    </div>
+
+                    <!-- 存储占用 -->
+                    <div class="bento-card col-4">
+                      <div class="card-hd">
+                        <span class="card-title">存储 · UFS 3.1</span>
+                        <span class="mono" style="color:#64748b;">低频 30s</span>
+                      </div>
+                      <div class="storage-list">
+                        <div class="storage-item">
+                          <div class="sub-stat-row mono">
+                            <span style="color:#e2e8f0;">/ (Rootfs)</span>
+                            <span>42.6 / 118G (36%)</span>
+                          </div>
+                          <div class="bar-track"><div class="bar-fill" style="width:36.1%;background:#2dd4bf;"></div></div>
+                        </div>
+                        <div class="storage-item">
+                          <div class="sub-stat-row mono">
+                            <span style="color:#e2e8f0;">/var/lib/docker</span>
+                            <span>68.4 / 102G (67%)</span>
+                          </div>
+                          <div class="bar-track"><div class="bar-fill" style="width:67.1%;background:#f59e0b;"></div></div>
+                        </div>
+                      </div>
+                      <div class="sub-stat-row mono">
+                        <span>总可用剩余</span>
+                        <span style="color:#cbd5e1;">109.0 GB</span>
+                      </div>
+                    </div>
+
+                    <!-- 多通道实时网络 (5G / Wi-Fi / USB) -->
+                    <div class="bento-card col-8">
+                      <div class="card-hd">
+                        <span class="card-title">多通道实时吞吐 (5G / Wi-Fi / USB)</span>
+                        <span class="mono">
+                          <span class="rx-label" id="netTotalRx">↓ 4.97 MB/s</span>
+                          <span style="color:#475569;margin:0 4px;">/</span>
+                          <span class="tx-label" id="netTotalTx">↑ 778 KB/s</span>
+                        </span>
+                      </div>
+                      <div class="net-tri-grid">
+                        <div class="net-chan primary-route">
+                          <div class="chan-top">
+                            <span class="chan-name"><span class="status-dot"></span>5G</span>
+                            <span class="route-tag">主路由</span>
+                          </div>
+                          <div class="rate-lines mono">
+                            <div class="rate-row"><span class="rx-label">↓</span><span id="rx-5g">4.82 MB/s</span></div>
+                            <div class="rate-row"><span class="tx-label">↑</span><span id="tx-5g">640 KB/s</span></div>
+                          </div>
+                          <div class="mini-wave" id="wave-5g"></div>
+                        </div>
+
+                        <div class="net-chan">
+                          <div class="chan-top">
+                            <span class="chan-name"><span class="status-dot"></span>Wi-Fi</span>
+                            <span class="route-tag muted">热备</span>
+                          </div>
+                          <div class="rate-lines mono">
+                            <div class="rate-row"><span class="rx-label">↓</span><span id="rx-wifi">128 KB/s</span></div>
+                            <div class="rate-row"><span class="tx-label">↑</span><span id="tx-wifi">42.0 KB/s</span></div>
+                          </div>
+                          <div class="mini-wave" id="wave-wifi"></div>
+                        </div>
+
+                        <div class="net-chan">
+                          <div class="chan-top">
+                            <span class="chan-name"><span class="status-dot" style="background:#38bdf8;"></span>USB</span>
+                            <span class="route-tag muted">直连</span>
+                          </div>
+                          <div class="rate-lines mono">
+                            <div class="rate-row"><span class="rx-label">↓</span><span id="rx-usb">18.4 KB/s</span></div>
+                            <div class="rate-row"><span class="tx-label">↑</span><span id="tx-usb">96.2 KB/s</span></div>
+                          </div>
+                          <div class="mini-wave" id="wave-usb"></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- 右侧露西立绘迷你时钟卡（点击切回动态时钟页） -->
+                  <aside class="lucy-dock-card" onclick="switchTab('clock')" title="点击进入露西动态时钟页">
+                    <div class="lucy-dock-portrait" id="lucyDockPortrait"></div>
+                    <div class="lucy-dock-fade"></div>
+                    <div class="lucy-dock-top">
+                      <span class="lucy-tag mono">LUCY // LIVE</span>
+                      <span class="status-dot" style="background:#38bdf8;box-shadow:0 0 6px #38bdf8;"></span>
+                    </div>
+                    <div class="lucy-dock-bottom">
+                      <div class="lucy-clock mono" id="dockClock">08:06</div>
+                      <div class="lucy-hint mono">
+                        <span>动态时钟视图</span>
+                        <span>↗</span>
+                      </div>
+                    </div>
+                  </aside>
+                </div>
+              </section>
+
+              <!-- ==================== Tab 2: Docker 容器监控 ==================== -->
+              <section class="tab-page" id="page-docker">
+                <div class="sub-header">
+                  <div class="seg-group">
+                    <button class="seg-btn active" id="dkFilterRunning" onclick="setDockerFilter('running')">正在运行 (5)</button>
+                    <button class="seg-btn" id="dkFilterAll" onclick="setDockerFilter('all')">全部容器 (8)</button>
+                  </div>
+                  <div style="display:flex;gap:8px;align-items:center;" class="mono">
+                    <span class="capsule">合计 CPU <strong style="color:#5eead4;margin-left:3px;" id="dkSumCpu">18.6%</strong></span>
+                    <span class="capsule">合计内存 <strong style="color:#7dd3fc;margin-left:3px;" id="dkSumMem">1.94 GB</strong></span>
+                    <span class="capsule" style="color:#8b95a9;">Docker 27.3</span>
+                  </div>
+                </div>
+                <div class="table-card">
+                  <div class="dk-thead">
+                    <span>容器名称</span>
+                    <span>镜像 / 端口</span>
+                    <span>状态 / 时长</span>
+                    <span>CPU 实时</span>
+                    <span>内存占用 / 限制</span>
+                    <span>网络 I/O (RX/TX)</span>
+                  </div>
+                  <div class="dk-tbody" id="dockerTableBody"></div>
+                </div>
+              </section>
+
+              <!-- ==================== Tab 3: 网络详细配置（只读） ==================== -->
+              <section class="tab-page" id="page-network">
+                <div class="sub-header">
+                  <div class="seg-group">
+                    <button class="seg-btn active" id="netGroupMain" onclick="setNetGroup('main')">主物理通道 (5G / Wi-Fi / USB)</button>
+                    <button class="seg-btn" id="netGroupVirt" onclick="setNetGroup('virtual')">组网与虚拟网桥 (Tailscale / WG / Docker)</button>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span class="toast-tip mono" id="copyToast">已复制地址</span>
+                    <span class="capsule" style="color:#8b95a9;">只读防误触 · 点击 IP 复制</span>
+                  </div>
+                </div>
+                <div class="net-detail-grid" id="netDetailGrid"></div>
+              </section>
+
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="preview-hint">
+      <span>已解包并 1:1 移植 Wallpaper Engine (ID: 2868848122) 原版 2K 场景：双发射器流星、火箭推进呼吸耀斑、尾焰火星、烟头微光与窗口夜雾。</span>
+      <span>左侧栏可在「时钟 / 总览 / 容器 / 网络」4 页间秒切，点击「纯享壁纸」可隐藏侧栏变身纯净桌面动态时钟。</span>
+    </div>
+  </div>
+
+  <button class="exit-fs-fab" onclick="toggleFullscreenDevice()">退出全屏预览</button>
+
+  <script>
+    /**
+     * ============================================================================
+     * [可替换数据与主题接口层 / PLUGGABLE DATA & WALLPAPER ADAPTER]
+     * 正式工程中保持此接口契约不变，将 mode 设为 'api' 并替换后端地址与静态壁纸 URL 即可。
+     * ============================================================================
+     */
+    const ADAPTER_CONFIG = {
+      mode: 'mock', // 'mock' | 'api'
+      wsOverviewUrl: 'ws://192.168.42.1:8765/api/v1/ws/overview',
+      restDockerUrl: 'http://192.168.42.1:8765/api/v1/docker/containers',
+      restNetworkUrl: 'http://192.168.42.1:8765/api/v1/network/interfaces',
+      refreshMs: 1200,
+      // 壁纸纹理入口：默认为空字符串 ''（启用内置零图片内存占用的「程序化月夜星轨 OLED 默认主题」，公开分发无版权依赖）；
+      // 在宿主机写入 Debian 13 前运行 scripts/build_dashboard.py 可注入本地图片、Wallpaper Engine 场景包或私有 URL 壁纸。
+      wallpaperEngine: {
+        textureUrl: '',
+        enableParticles: true,
+        targetFps: 30,
+        idleAutoClockSec: 0 // 真机可设为 90（无触控 90 秒自动切回动态时钟防烧屏，0 为关闭自动跳转）
+      },
+      // Redmi K40S (sm8250) Debian 13 硬件采集参考映射
+      k40sHardwareMap: {
+        cpuTemp: '/sys/class/thermal/thermal_zone10/temp',
+        gpuBusy: '/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage',
+        gpuTemp: '/sys/class/thermal/thermal_zone14/temp',
+        battery: '/sys/class/power_supply/battery',
+        ifaces: { cell5g: 'rmnet_data0', wifi: 'wlan0', usb: 'usb0' }
+      }
+    };
+
+    const DashboardDataAdapter = {
+      _timer: null,
+      _ws: null,
+
+      subscribeOverview(onUpdate) {
+        if (ADAPTER_CONFIG.mode === 'api') {
+          this._ws = new WebSocket(ADAPTER_CONFIG.wsOverviewUrl);
+          this._ws.onmessage = (e) => onUpdate(JSON.parse(e.data));
+          this._ws.onerror = () => setConnectionAlive(false);
+          this._ws.onopen = () => setConnectionAlive(true);
+          return;
+        }
+        this._timer = setInterval(() => onUpdate(MockGenerator.nextOverviewTick()), ADAPTER_CONFIG.refreshMs);
+        onUpdate(MockGenerator.nextOverviewTick());
+      },
+
+      async fetchDockerContainers() {
+        if (ADAPTER_CONFIG.mode === 'api') {
+          const res = await fetch(ADAPTER_CONFIG.restDockerUrl);
+          return res.json();
+        }
+        return MockGenerator.getContainers();
+      },
+
+      async fetchNetworkDetails() {
+        if (ADAPTER_CONFIG.mode === 'api') {
+          const res = await fetch(ADAPTER_CONFIG.restNetworkUrl);
+          return res.json();
+        }
+        return MockGenerator.getNetworkDetails();
+      }
+    };
+
+    /* ==================== Wallpaper Engine (2868848122) 原生粒子还原引擎 ==================== */
+    const LucyLiveSceneEngine = {
+      canvas: null,
+      ctx: null,
+      img: new Image(),
+      loaded: false,
+      hasCustomImage: false,
+      particlesEnabled: ADAPTER_CONFIG.wallpaperEngine.enableParticles,
+      lastFrameTs: 0,
+      meteors: [],
+      embers: [],
+      fogs: [],
+      nextMeteor1: 0,
+      nextMeteor2: 0,
+
+      // 原版 scene.json (2560×1440) 精确标定归一化坐标 (u, v)
+      ANCHORS: {
+        meteorEmitter1: { u: 0.1441, v: 0.4689, scale: 1.85 }, // OBJ 18 Shooting star
+        meteorEmitter2: { u: 0.4647, v: 0.1583, scale: 1.00 }, // OBJ 202 Shooting star
+        rocketFlare:    { u: 0.2936, v: 0.4388 },              // OBJ 289 Magic pulse
+        rocketEmber:    { u: 0.2890, v: 0.4760 },              // OBJ 588 Ember small
+        windowFog:      { u: 0.5156, v: 0.4381 },              // OBJ 463 Fog 1
+        cigaretteTip:   { u: 0.6816, v: 0.7083 }               // 烟头火星微光呼吸点
+      },
+
+      init(textureUrl) {
+        this.canvas = document.getElementById('weLiveCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        if (!textureUrl) {
+          this.hasCustomImage = false;
+          this.loaded = true;
+          this.seedParticles();
+        } else {
+          this.img.onload = () => {
+            this.hasCustomImage = true;
+            this.loaded = true;
+            this.seedParticles();
+          };
+          this.img.onerror = () => {
+            this.hasCustomImage = false;
+            this.loaded = true;
+            this.seedParticles();
+          };
+          this.img.src = textureUrl;
+        }
+        requestAnimationFrame((ts) => this.loop(ts));
+      },
+
+      // 默认零图片内存占用的程序化 OLED 月夜星轨底图（公开仓库开箱即用）
+      drawProceduralDefault(ctx, cw, ch, tf, s, tSec) {
+        const sky = ctx.createLinearGradient(0, 0, 0, ch);
+        sky.addColorStop(0, '#01030a');
+        sky.addColorStop(0.58, '#050a18');
+        sky.addColorStop(1, '#091229');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, cw, ch);
+
+        const toXY = (u, v) => [tf.dx + u * tf.dw, tf.dy + v * tf.dh];
+
+        // 静态闪烁星群（确定性伪随机，无额外状态开销）
+        for (let i = 0; i < 40; i++) {
+          const su = ((i * 73 + 19) % 97) / 100;
+          const sv = ((i * 41 + 7) % 58) / 100 + 0.04;
+          const [sx, sy] = toXY(su, sv);
+          const tw = 0.35 + 0.65 * Math.abs(Math.sin(tSec * (0.7 + (i % 5) * 0.25) + i));
+          ctx.fillStyle = `rgba(224, 242, 254, ${(tw * 0.65).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, (0.7 + (i % 3) * 0.4) * s, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 左上满月与柔光晕
+        const [mx, my] = toXY(0.26, 0.055);
+        const moonR = 54 * s;
+        const mGlow = ctx.createRadialGradient(mx, my, moonR * 0.7, mx, my, moonR * 2.1);
+        mGlow.addColorStop(0, 'rgba(186, 230, 253, 0.20)');
+        mGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = mGlow;
+        ctx.beginPath();
+        ctx.arc(mx, my, moonR * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(226, 238, 255, 0.88)';
+        ctx.beginPath();
+        ctx.arc(mx, my, moonR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 火箭上升尾迹细线（连接至 rocketFlare 锚点）
+        const [rx, ry] = toXY(this.ANCHORS.rocketFlare.u, this.ANCHORS.rocketFlare.v);
+        const trailGrad = ctx.createLinearGradient(rx, ry, rx + 8 * s, ch);
+        trailGrad.addColorStop(0, 'rgba(251, 168, 56, 0.55)');
+        trailGrad.addColorStop(1, 'rgba(251, 124, 23, 0)');
+        ctx.strokeStyle = trailGrad;
+        ctx.lineWidth = 1.8 * s;
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx + 10 * s, ch * 0.96);
+        ctx.stroke();
+
+        // 夜城剪影与右侧几何星环点缀
+        ctx.fillStyle = '#03050c';
+        const towers = [[0.08, 0.62, 0.06], [0.14, 0.48, 0.08], [0.22, 0.74, 0.11], [0.43, 0.58, 0.06], [0.49, 0.68, 0.05]];
+        towers.forEach(([tu, tv, tw]) => {
+          const [tx, ty] = toXY(tu, tv);
+          ctx.fillRect(tx, ty, tw * tf.dw, ch - ty);
+        });
+
+        const [gx, gy] = toXY(0.76, 0.42);
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.13)';
+        ctx.lineWidth = 1.1 * s;
+        ctx.beginPath();
+        ctx.arc(gx, gy, 88 * s, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(167, 139, 250, 0.10)';
+        ctx.beginPath();
+        ctx.arc(gx, gy, 118 * s, 0, Math.PI * 2);
+        ctx.stroke();
+      },
+
+      seedParticles() {
+        // 预热 28 颗火箭尾焰火星粒子 (OBJ 588 Ember small: rgb(251,124,23)..rgb(255,218,108))
+        this.embers = Array.from({ length: 28 }, () => this.makeEmber(true));
+        // 预热 12 团夜窗与烟雾薄雾粒子 (OBJ 463 Fog 1: alpha ~0.04..0.07, 缓慢向左上方飘散)
+        this.fogs = Array.from({ length: 12 }, () => this.makeFog(true));
+        // 开屏先划过一颗流星方便立即看到效果
+        this.spawnMeteor(this.ANCHORS.meteorEmitter2);
+      },
+
+      makeEmber(randomAge = false) {
+        const life = 2.6 + Math.random() * 2.2;
+        return {
+          du: (Math.random() - 0.5) * 0.012,
+          dv: (Math.random() - 0.2) * 0.018,
+          vu: (Math.random() - 0.46) * 0.008,
+          vv: 0.018 + Math.random() * 0.026, // 沿火箭尾迹向下漂落
+          size: 1.1 + Math.random() * 2.1,
+          age: randomAge ? Math.random() * life : 0,
+          life,
+          g: Math.round(135 + Math.random() * 85),
+          b: Math.round(30 + Math.random() * 75)
+        };
+      },
+
+      makeFog(randomAge = false) {
+        const life = 4.5 + Math.random() * 3.5;
+        const fromCig = Math.random() < 0.55;
+        return {
+          u: fromCig ? this.ANCHORS.cigaretteTip.u + (Math.random() - 0.5) * 0.03 : this.ANCHORS.windowFog.u + (Math.random() - 0.5) * 0.14,
+          v: fromCig ? this.ANCHORS.cigaretteTip.v - Math.random() * 0.04 : this.ANCHORS.windowFog.v + (Math.random() - 0.5) * 0.18,
+          vu: -(0.010 + Math.random() * 0.014), // scale -2.17: 轻柔向左飘动
+          vv: -(0.012 + Math.random() * 0.016), // 袅袅上升
+          radius: fromCig ? (18 + Math.random() * 26) : (42 + Math.random() * 55),
+          maxAlpha: fromCig ? 0.075 : 0.045,
+          age: randomAge ? Math.random() * life : 0,
+          life
+        };
+      },
+
+      spawnMeteor(emitter) {
+        if (this.meteors.length >= 4) return;
+        const u = Math.max(0.04, Math.min(0.55, emitter.u + (Math.random() - 0.5) * 0.18));
+        const v = Math.max(0.05, Math.min(0.52, emitter.v + (Math.random() - 0.5) * 0.14));
+        const speed = (0.11 + Math.random() * 0.09) * (emitter.scale * 0.7);
+        const angle = 0.24 + Math.random() * 0.22; // 微向右下划过夜空
+        this.meteors.push({
+          u, v,
+          vu: Math.cos(angle) * speed,
+          vv: Math.sin(angle) * speed,
+          len: 38 + Math.random() * 42,
+          age: 0,
+          life: 1.3 + Math.random() * 0.8
+        });
+      },
+
+      // 计算 16:9 源图在 20:9 画布上的精确 cover 投影矩阵，确保特效与原图特征点严丝合缝
+      getTransform(cw, ch) {
+        const srcRatio = 16 / 9;
+        const dstRatio = cw / ch;
+        let dw, dh, dx, dy;
+        if (dstRatio >= srcRatio) {
+          dw = cw;
+          dh = cw / srcRatio;
+          dx = 0;
+          dy = (ch - dh) * 0.18; // 保留顶部满月同时完整露出露西指间烟头
+        } else {
+          dh = ch;
+          dw = ch * srcRatio;
+          dy = 0;
+          dx = (cw - dw) * 0.72;
+        }
+        return { dx, dy, dw, dh };
+      },
+
+      loop(ts) {
+        requestAnimationFrame((t) => this.loop(t));
+        if (document.hidden) return;
+
+        // 动态平滑月轨秒针环（60fps 顺滑扫描）
+        updateSmoothOrbitalClock();
+
+        const interval = 1000 / ADAPTER_CONFIG.wallpaperEngine.targetFps;
+        const dtMs = ts - this.lastFrameTs;
+        if (dtMs < interval) return;
+        const dt = Math.min(0.08, dtMs / 1000);
+        this.lastFrameTs = ts;
+
+        if (!this.loaded) return;
+        const cw = this.canvas.width;
+        const ch = this.canvas.height;
+        const s = cw / 873;
+        const ctx = this.ctx;
+        const tf = this.getTransform(cw, ch);
+
+        ctx.clearRect(0, 0, cw, ch);
+        if (this.hasCustomImage) {
+          ctx.drawImage(this.img, tf.dx, tf.dy, tf.dw, tf.dh);
+        } else {
+          this.drawProceduralDefault(ctx, cw, ch, tf, s, ts / 1000);
+        }
+
+        if (!this.particlesEnabled) return;
+
+        const toXY = (u, v) => [tf.dx + u * tf.dw, tf.dy + v * tf.dh];
+        const tSec = ts / 1000;
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        // 1. OBJ 289 Magic Pulse: 火箭推进器十字耀斑动态呼吸光晕
+        const [rx, ry] = toXY(this.ANCHORS.rocketFlare.u, this.ANCHORS.rocketFlare.v);
+        const pulse = 0.72 + 0.28 * Math.sin(tSec * 3.4) + 0.12 * Math.sin(tSec * 11.3);
+        const flareR = 28 * pulse * s;
+        const rGrad = ctx.createRadialGradient(rx, ry, 1 * s, rx, ry, flareR);
+        rGrad.addColorStop(0, `rgba(255, 245, 215, ${(0.44 * pulse).toFixed(3)})`);
+        rGrad.addColorStop(0.38, `rgba(251, 168, 56, ${(0.25 * pulse).toFixed(3)})`);
+        rGrad.addColorStop(1, 'rgba(251, 124, 23, 0)');
+        ctx.fillStyle = rGrad;
+        ctx.beginPath();
+        ctx.arc(rx, ry, flareR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 十字星芒微颤动
+        ctx.strokeStyle = `rgba(255, 224, 150, ${(0.3 * pulse).toFixed(3)})`;
+        ctx.lineWidth = 1.25 * s;
+        ctx.beginPath();
+        ctx.moveTo(rx - 36 * pulse * s, ry - 2 * s);
+        ctx.lineTo(rx + 36 * pulse * s, ry + 2 * s);
+        ctx.stroke();
+
+        // 2. 露西指间烟头火星微光呼吸（仅在加载自定义立绘时绘制）
+        if (this.hasCustomImage) {
+          const [cx, cy] = toXY(this.ANCHORS.cigaretteTip.u, this.ANCHORS.cigaretteTip.v);
+          const cigBreath = 0.55 + 0.45 * Math.sin(tSec * 1.9);
+          const cigR = 9.5 * s;
+          const cGrad = ctx.createRadialGradient(cx, cy, 0.5 * s, cx, cy, cigR);
+          cGrad.addColorStop(0, `rgba(255, 180, 95, ${(0.55 * cigBreath).toFixed(3)})`);
+          cGrad.addColorStop(1, 'rgba(244, 63, 94, 0)');
+          ctx.fillStyle = cGrad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, cigR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 3. OBJ 588 Ember Small: 火箭尾焰飘散火星粒子
+        for (let i = 0; i < this.embers.length; i++) {
+          const e = this.embers[i];
+          e.age += dt;
+          if (e.age >= e.life) {
+            this.embers[i] = this.makeEmber(false);
+            continue;
+          }
+          const p = e.age / e.life;
+          const turb = Math.sin(tSec * 3.2 + i) * 0.003;
+          const u = this.ANCHORS.rocketEmber.u + e.du + e.vu * e.age + turb;
+          const v = this.ANCHORS.rocketEmber.v + e.dv + e.vv * e.age;
+          const [ex, ey] = toXY(u, v);
+          const alpha = Math.sin(p * Math.PI) * 0.58;
+          ctx.fillStyle = `rgba(253, ${e.g}, ${e.b}, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(ex, ey, e.size * (1 - p * 0.4) * s, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 4. OBJ 18 & OBJ 202 Shooting Star: 双发射器流星划过夜空
+        if (tSec > this.nextMeteor1) {
+          this.spawnMeteor(this.ANCHORS.meteorEmitter1);
+          this.nextMeteor1 = tSec + 3.8 + Math.random() * 4.5;
+        }
+        if (tSec > this.nextMeteor2) {
+          this.spawnMeteor(this.ANCHORS.meteorEmitter2);
+          this.nextMeteor2 = tSec + 4.5 + Math.random() * 5.2;
+        }
+        for (let i = this.meteors.length - 1; i >= 0; i--) {
+          const m = this.meteors[i];
+          m.age += dt;
+          if (m.age >= m.life) {
+            this.meteors.splice(i, 1);
+            continue;
+          }
+          m.u += m.vu * dt;
+          m.v += m.vv * dt;
+          const p = m.age / m.life;
+          const alpha = Math.sin(p * Math.PI) * 0.9;
+          const [mx, my] = toXY(m.u, m.v);
+          const norm = Math.hypot(m.vu, m.vv) || 1;
+          const tailLen = m.len * s;
+          const tx = mx - (m.vu / norm) * tailLen;
+          const ty = my - (m.vv / norm) * tailLen;
+
+          const mGrad = ctx.createLinearGradient(mx, my, tx, ty);
+          mGrad.addColorStop(0, `rgba(240, 249, 255, ${alpha.toFixed(3)})`);
+          mGrad.addColorStop(0.35, `rgba(125, 211, 252, ${(alpha * 0.55).toFixed(3)})`);
+          mGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.strokeStyle = mGrad;
+          ctx.lineWidth = 1.65 * s;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(mx, my);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+
+          ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(mx, my, 1.55 * s, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 5. OBJ 463 Fog 1: 烟缕与窗前薄雾轻柔飘散
+        for (let i = 0; i < this.fogs.length; i++) {
+          const fg = this.fogs[i];
+          fg.age += dt;
+          if (fg.age >= fg.life) {
+            this.fogs[i] = this.makeFog(false);
+            continue;
+          }
+          const p = fg.age / fg.life;
+          const u = fg.u + fg.vu * fg.age + Math.sin(tSec * 1.3 + i) * 0.008;
+          const v = fg.v + fg.vv * fg.age;
+          const [fx, fy] = toXY(u, v);
+          const r = fg.radius * (0.75 + p * 0.55) * s;
+          const a = Math.sin(p * Math.PI) * fg.maxAlpha;
+          const fGrad = ctx.createRadialGradient(fx, fy, 1 * s, fx, fy, r);
+          fGrad.addColorStop(0, `rgba(196, 220, 255, ${a.toFixed(4)})`);
+          fGrad.addColorStop(1, 'rgba(148, 163, 248, 0)');
+          ctx.fillStyle = fGrad;
+          ctx.beginPath();
+          ctx.arc(fx, fy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+    };
+
+    /* ==================== 动态月轨时钟渲染（平滑毫秒级秒针 + 翻页动画 + 实时频谱） ==================== */
+    const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+    const prevDigits = { dH0: '', dH1: '', dM0: '', dM1: '' };
+    const CIRCUMFERENCE = 2 * Math.PI * 33; // r=33 -> 207.345
+
+    function setFlipDigit(id, ch) {
+      if (prevDigits[id] === ch) return;
+      prevDigits[id] = ch;
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = ch;
+      el.classList.add('flip-pop');
+      setTimeout(() => el.classList.remove('flip-pop'), 240);
+    }
+
+    function updateSmoothOrbitalClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      const smoothSec = now.getSeconds() + now.getMilliseconds() / 1000;
+      const progress = smoothSec / 60;
+
+      setFlipDigit('dH0', hh[0]);
+      setFlipDigit('dH1', hh[1]);
+      setFlipDigit('dM0', mm[0]);
+      setFlipDigit('dM1', mm[1]);
+
+      const secEl = document.getElementById('clockSecText');
+      if (secEl && secEl.textContent !== ss) {
+        secEl.textContent = ss;
+        document.getElementById('dockClock').textContent = `${hh}:${mm}`;
+        const y = now.getFullYear();
+        const mo = String(now.getMonth() + 1).padStart(2, '0');
+        const da = String(now.getDate()).padStart(2, '0');
+        document.getElementById('clockDateStr').textContent = `${y}.${mo}.${da} · ${WEEKDAYS[now.getDay()]}`;
+      }
+
+      // 连续平滑圆弧与环绕月光点
+      const arc = document.getElementById('lunarSecArc');
+      const dot = document.getElementById('lunarOrbitDot');
+      if (arc && dot) {
+        arc.setAttribute('stroke-dashoffset', (CIRCUMFERENCE * (1 - progress)).toFixed(2));
+        const rad = (progress * 2 * Math.PI) - Math.PI / 2;
+        dot.setAttribute('cx', (40 + 33 * Math.cos(rad)).toFixed(2));
+        dot.setAttribute('cy', (40 + 33 * Math.sin(rad)).toFixed(2));
+      }
+    }
+
+    function initSpectrumBars() {
+      const box = document.getElementById('clockSpectrum');
+      box.innerHTML = Array.from({ length: 24 }, () => '<span class="spec-bar" style="height:4px;"></span>').join('');
+    }
+
+    function updateSpectrumBars(cpuPct, netMbps) {
+      const bars = document.querySelectorAll('#clockSpectrum .spec-bar');
+      const energy = Math.min(1, (cpuPct / 100) * 0.65 + Math.min(1, netMbps / 8) * 0.35);
+      const t = Date.now() / 220;
+      bars.forEach((bar, i) => {
+        const wave = 0.45 + 0.55 * Math.abs(Math.sin(t + i * 0.42) * Math.cos(t * 0.6 - i * 0.2));
+        const h = Math.max(3, Math.round((3 + energy * 12) * wave));
+        bar.style.height = h + 'px';
+      });
+    }
+
+    /* ==================== Mock 仿真数据引擎（仅供预览） ==================== */
+    const MockGenerator = {
+      thermalStress: false,
+      cpuBase: 26,
+      gpuBase: 14,
+      memUsed: 3.84,
+
+      containers: [
+        { name: 'immich-server', image: 'ghcr.io/immich-app/immich:v1.118', ports: '2283->2283/tcp', state: 'running', status: 'Up 14d', cpu: 8.4, memMb: 780, memLimitMb: 2048, netIo: '↓ 4.2G / ↑ 1.1G' },
+        { name: 'openwrt-bypass', image: 'immortalwrt/rootfs:23.05-arm64', ports: 'host network', state: 'running', status: 'Up 14d', cpu: 3.8, memMb: 210, memLimitMb: 512, netIo: '↓ 46.8G / ↑ 10.9G' },
+        { name: 'jellyfin-arm64', image: 'jellyfin/jellyfin:10.9', ports: '8096->8096/tcp', state: 'running', status: 'Up 6d', cpu: 4.2, memMb: 540, memLimitMb: 2048, netIo: '↓ 890M / ↑ 14.2G' },
+        { name: 'tailscaled', image: 'tailscale/tailscale:stable', ports: '41641/udp', state: 'running', status: 'Up 14d', cpu: 1.1, memMb: 92, memLimitMb: 256, netIo: '↓ 1.8G / ↑ 2.4G' },
+        { name: 'postgres-16', image: 'postgres:16-alpine', ports: '5432/tcp (internal)', state: 'running', status: 'Up 14d', cpu: 1.4, memMb: 365, memLimitMb: 1024, netIo: '↓ 310M / ↑ 295M' },
+        { name: 'mosdns-v5', image: 'irinesistiana/mosdns:v5', ports: '5353->53/udp', state: 'paused', status: 'Paused 3h', cpu: 0.0, memMb: 38, memLimitMb: 128, netIo: '↓ 42M / ↑ 39M' },
+        { name: 'alist-storage', image: 'xhofe/alist:latest', ports: '5244->5244/tcp', state: 'exited', status: 'Exited (0) 2d', cpu: 0.0, memMb: 0, memLimitMb: 512, netIo: '-' },
+        { name: 'iperf3-bench', image: 'networkstatic/iperf3:latest', ports: '5201/tcp', state: 'exited', status: 'Exited (137) 5d', cpu: 0.0, memMb: 0, memLimitMb: 256, netIo: '-' }
+      ],
+
+      clamp(v, min, max) { return Math.max(min, Math.min(max, v)); },
+
+      nextOverviewTick() {
+        const stress = this.thermalStress;
+        this.cpuBase = this.clamp(this.cpuBase + (Math.random() - 0.48) * 9, stress ? 74 : 12, stress ? 96 : 58);
+        this.gpuBase = this.clamp(this.gpuBase + (Math.random() - 0.5) * 7, stress ? 62 : 5, stress ? 92 : 42);
+        this.memUsed = this.clamp(this.memUsed + (Math.random() - 0.5) * 0.06, 3.65, 5.20);
+
+        const cpuTemp = stress ? 77.5 + Math.random() * 4.2 : 44.5 + (this.cpuBase * 0.11) + Math.random();
+        const gpuTemp = stress ? 74.0 + Math.random() * 3.5 : 42.0 + (this.gpuBase * 0.10) + Math.random();
+        const batTemp = stress ? 41.2 + Math.random() * 0.8 : 33.2 + Math.random() * 0.7;
+
+        const rx5g = Math.max(60 * 1024, (3.2 + Math.sin(Date.now() / 1800) * 1.9 + Math.random() * 1.1) * 1024 * 1024);
+        const tx5g = Math.max(25 * 1024, (480 + Math.random() * 380) * 1024);
+        const rxWifi = (80 + Math.random() * 160) * 1024;
+        const txWifi = (25 + Math.random() * 55) * 1024;
+        const rxUsb = (12 + Math.random() * 35) * 1024;
+        const txUsb = (65 + Math.random() * 95) * 1024;
+
+        this.containers.forEach((c) => {
+          if (c.state === 'running') {
+            c.cpu = Number(this.clamp(c.cpu + (Math.random() - 0.5) * 1.8, 0.4, stress ? 32 : 16).toFixed(1));
+            c.memMb = Math.round(this.clamp(c.memMb + (Math.random() - 0.5) * 8, 64, c.memLimitMb * 0.85));
+          }
+        });
+
+        return {
+          uptimeText: '运行 14天 06:42',
+          runningContainers: 5,
+          cpu: { pct: this.cpuBase, load: stress ? '5.84' : '1.12', tempC: cpuTemp },
+          gpu: { pct: this.gpuBase, freqMhz: stress ? 670 : (this.gpuBase > 25 ? 490 : 305), tempC: gpuTemp },
+          memory: { usedGb: this.memUsed, totalGb: 7.48, swapUsedGb: stress ? 1.48 : 0.42, swapTotalGb: 4.0 },
+          power: {
+            pct: stress ? 68 : 84,
+            modeText: stress ? '高载放电' : '旁路直供',
+            isDischarging: stress,
+            watts: stress ? -(6.4 + Math.random() * 1.1) : (4.3 + Math.random() * 0.45),
+            voltV: stress ? 3.92 : 4.18,
+            currA: stress ? -1.68 : 1.09,
+            tempC: batTemp
+          },
+          network: {
+            cell5g: { rxBps: rx5g, txBps: tx5g },
+            wifi:   { rxBps: rxWifi, txBps: txWifi },
+            usb:    { rxBps: rxUsb, txBps: txUsb }
+          }
+        };
+      },
+
+      getContainers() { return this.containers; },
+
+      getNetworkDetails() {
+        return {
+          main: [
+            { title: '5G 蜂窝网络', iface: 'rmnet_data0', status: 'ONLINE · 默认主路由 (M:100)', online: true, ipv4: '10.142.88.214/29', ipv6: '240e:47c:3910:2a01::8f1', gwDns: '10.142.88.209 · 223.5.5.5', macMtu: 'Raw-IP (QMI) · MTU 1420', linkInfo: '电信 5G SA n78 · -79 dBm', totalTraffic: '↓ 48.62 GB / ↑ 11.24 GB' },
+            { title: 'Wi-Fi 无线局域网', iface: 'wlan0', status: 'CONNECTED · 热备路由 (M:200)', online: true, ipv4: '192.168.31.140/24', ipv6: 'fe80::a4c1:38ff:fe92:110b', gwDns: '192.168.31.1 · 192.168.31.1', macMtu: 'A6:C1:38:92:11:0B · MTU 1500', linkInfo: 'HomeLab_5G (Ch.149) · -51 dBm', totalTraffic: '↓ 182.4 GB / ↑ 64.15 GB' },
+            { title: 'USB 共享直连', iface: 'usb0', status: 'UP · ConfigFS NCM 管理网', online: true, ipv4: '192.168.42.1/24', ipv6: 'fd42:1337::1/64', gwDns: '直连子网 (DHCPd) · 本机 DNS', macMtu: '4E:7B:19:C0:40:55 · MTU 1500', linkInfo: 'USB 2.0 High-Speed · 480 Mbps', totalTraffic: '↓ 6.18 GB / ↑ 19.85 GB' }
+          ],
+          virtual: [
+            { title: 'Tailscale 异地组网', iface: 'tailscale0', status: 'ONLINE · P2P 直连 (DERP 备用)', online: true, ipv4: '100.86.14.40/32', ipv6: 'fd7a:115c:a1e0::9401', gwDns: 'MagicDNS · 100.100.100.100', macMtu: 'TUN L3 · MTU 1280', linkInfo: 'UDP 41641 · 延迟 11 ms', totalTraffic: '↓ 9.42 GB / ↑ 14.80 GB' },
+            { title: 'WireGuard 隧道', iface: 'wg0', status: 'UP · 回家内网专线', online: true, ipv4: '10.8.0.2/24', ipv6: 'fd08:2026::2/64', gwDns: '10.8.0.1 · 10.8.0.1', macMtu: 'WG Kernel · MTU 1420', linkInfo: 'Handshake 28s ago · ChaCha20', totalTraffic: '↓ 3.15 GB / ↑ 1.92 GB' },
+            { title: 'Docker 默认网桥', iface: 'docker0', status: 'UP · 5 个活跃端点挂载', online: true, ipv4: '172.17.0.1/16', ipv6: 'fe80::42:acff:fe11:1', gwDns: 'NAT Masquerade -> 主路由', macMtu: '02:42:AC:11:00:01 · MTU 1500', linkInfo: 'Bridge · IP Forwarding 开启', totalTraffic: '↓ 54.1 GB / ↑ 28.7 GB' }
+          ]
+        };
+      }
+    };
+
+    /* ==================== 历史曲线与状态渲染 ==================== */
+    const HISTORY_LEN = 26;
+    const history = {
+      cpu: Array(HISTORY_LEN).fill(24),
+      gpu: Array(HISTORY_LEN).fill(12),
+      rx5g: Array(HISTORY_LEN).fill(2.4),
+      tx5g: Array(HISTORY_LEN).fill(0.5),
+      rxWifi: Array(HISTORY_LEN).fill(0.12),
+      txWifi: Array(HISTORY_LEN).fill(0.04),
+      rxUsb: Array(HISTORY_LEN).fill(0.02),
+      txUsb: Array(HISTORY_LEN).fill(0.08)
+    };
+
+    let currentTab = 'clock';
+    let dockerFilter = 'running';
+    let netGroup = 'main';
+    let cachedNetDetails = null;
+
+    function formatRate(bps) {
+      if (bps >= 1024 * 1024) return (bps / (1024 * 1024)).toFixed(2) + ' MB/s';
+      if (bps >= 1024) return (bps / 1024).toFixed(1) + ' KB/s';
+      return Math.round(bps) + ' B/s';
+    }
+
+    function tempLevelClass(tempC) {
+      if (tempC >= 75) return 'temp-hot';
+      if (tempC >= 55) return 'temp-warm';
+      return 'temp-cool';
+    }
+
+    function applyTempBadge(el, tempC, prefix = '') {
+      el.className = el.className.replace(/\btemp-(cool|warm|hot)\b/g, '').trim() + ' ' + tempLevelClass(tempC);
+      el.textContent = `${prefix}${tempC.toFixed(1)}℃`;
+    }
+
+    function pushSeries(arr, val) {
+      arr.push(val);
+      if (arr.length > HISTORY_LEN) arr.shift();
+    }
+
+    function renderSparkline(containerId, data, strokeColor, fillAlphaColor, maxVal = 100) {
+      const box = document.getElementById(containerId);
+      if (!box) return;
+      const w = 180, h = 35;
+      const pts = data.map((v, idx) => {
+        const x = (idx / (data.length - 1)) * w;
+        const norm = Math.min(1, Math.max(0, v / maxVal));
+        const y = h - 3 - norm * (h - 6);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      });
+      const linePath = `M ${pts.join(' L ')}`;
+      box.innerHTML = `
+        <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+          <path d="${linePath} L ${w},${h} L 0,${h} Z" fill="${fillAlphaColor}"></path>
+          <path d="${linePath}" fill="none" stroke="${strokeColor}" stroke-width="1.7" stroke-linecap="round"></path>
+        </svg>`;
+    }
+
+    function renderDualWave(containerId, rxArr, txArr) {
+      const box = document.getElementById(containerId);
+      if (!box) return;
+      const w = 150, h = 24;
+      const maxV = Math.max(0.2, ...rxArr, ...txArr);
+      const toPath = (arr) => arr.map((v, i) => {
+        const x = (i / (arr.length - 1)) * w;
+        const y = h - 2 - (Math.min(1, v / maxV)) * (h - 4);
+        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      box.innerHTML = `
+        <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+          <path d="${toPath(txArr)}" fill="none" stroke="#a78bfa" stroke-width="1.3" opacity="0.88"></path>
+          <path d="${toPath(rxArr)}" fill="none" stroke="#38bdf8" stroke-width="1.5"></path>
+        </svg>`;
+    }
+
+    function renderOverview(d) {
+      const n = d.network;
+      const sign = d.power.watts >= 0 ? '+' : '';
+
+      // 同步刷新动态时钟页的频谱与迷你遥测胶囊
+      updateSpectrumBars(d.cpu.pct, n.cell5g.rxBps / 1048576);
+      document.getElementById('clkPillCpu').textContent = `CPU ${d.cpu.pct.toFixed(1)}% · ${d.cpu.tempC.toFixed(1)}℃`;
+      document.getElementById('clkPillCpu').style.color = d.cpu.tempC >= 75 ? '#fb7185' : '#e2e8f0';
+      document.getElementById('clkPillMem').textContent = `RAM ${d.memory.usedGb.toFixed(2)}G · ${d.power.isDischarging ? '🔋' : '⚡'}${d.power.pct}%`;
+      document.getElementById('clkPillNet').textContent = `5G ↓ ${formatRate(n.cell5g.rxBps)}`;
+      document.getElementById('clkPillDk').textContent = `Docker ${d.runningContainers || 5} 运行`;
+
+      // 顶部状态栏
+      document.getElementById('topUptime').textContent = d.uptimeText;
+      applyTempBadge(document.getElementById('topTempCapsule'), d.cpu.tempC, 'SoC ');
+      const pwrCap = document.getElementById('topPowerCapsule');
+      pwrCap.textContent = `${d.power.isDischarging ? '🔋' : '⚡'} ${d.power.pct}% · ${sign}${d.power.watts.toFixed(1)}W`;
+      pwrCap.style.color = d.power.isDischarging ? '#fbbf24' : '#e2e8f0';
+
+      // CPU / GPU / 内存 / 电源
+      document.getElementById('cpuPct').textContent = d.cpu.pct.toFixed(1) + '%';
+      document.getElementById('cpuLoad').textContent = 'L:' + d.cpu.load;
+      applyTempBadge(document.getElementById('cpuTempPill'), d.cpu.tempC);
+      document.getElementById('cardCpu').classList.toggle('alert-border', d.cpu.tempC >= 75);
+      pushSeries(history.cpu, d.cpu.pct);
+      const cpuHot = d.cpu.tempC >= 75;
+      renderSparkline('sparkCpu', history.cpu, cpuHot ? '#fb7185' : '#2dd4bf', cpuHot ? 'rgba(244,63,94,0.16)' : 'rgba(45,212,191,0.14)', 100);
+
+      document.getElementById('gpuPct').textContent = d.gpu.pct.toFixed(1) + '%';
+      document.getElementById('gpuFreq').textContent = d.gpu.freqMhz + 'MHz';
+      applyTempBadge(document.getElementById('gpuTempPill'), d.gpu.tempC);
+      document.getElementById('cardGpu').classList.toggle('alert-border', d.gpu.tempC >= 75);
+      pushSeries(history.gpu, d.gpu.pct);
+      renderSparkline('sparkGpu', history.gpu, '#38bdf8', 'rgba(56,189,248,0.14)', 100);
+
+      const memPct = (d.memory.usedGb / d.memory.totalGb) * 100;
+      const swapPct = (d.memory.swapUsedGb / d.memory.swapTotalGb) * 100;
+      document.getElementById('memPctText').textContent = memPct.toFixed(1) + '%';
+      document.getElementById('memUsedText').textContent = d.memory.usedGb.toFixed(2) + 'G';
+      document.getElementById('memBar').style.width = memPct.toFixed(1) + '%';
+      document.getElementById('swapText').textContent = `${d.memory.swapUsedGb.toFixed(2)}/${d.memory.swapTotalGb.toFixed(1)}G`;
+      document.getElementById('swapBar').style.width = swapPct.toFixed(1) + '%';
+
+      document.getElementById('batPct').textContent = d.power.pct + '%';
+      document.getElementById('batPower').textContent = `${sign}${d.power.watts.toFixed(2)}W`;
+      document.getElementById('batPower').style.color = d.power.isDischarging ? '#fbbf24' : '#5eead4';
+      applyTempBadge(document.getElementById('batTempPill'), d.power.tempC);
+      const modeEl = document.getElementById('batModeText');
+      modeEl.textContent = d.power.modeText;
+      modeEl.style.color = d.power.isDischarging ? '#fbbf24' : '#5eead4';
+      document.getElementById('batVoltCurr').textContent = `${d.power.voltV.toFixed(2)}V·${Math.abs(d.power.currA).toFixed(1)}A`;
+
+      const litCount = Math.round(d.power.pct / 10);
+      document.getElementById('batSegments').innerHTML = Array.from({ length: 10 }, (_, i) => {
+        const cls = i < litCount ? (d.power.isDischarging ? 'batt-seg lit-warn' : 'batt-seg lit') : 'batt-seg';
+        return `<span class="${cls}"></span>`;
+      }).join('');
+
+      // 网络速率
+      const sumRx = n.cell5g.rxBps + n.wifi.rxBps + n.usb.rxBps;
+      const sumTx = n.cell5g.txBps + n.wifi.txBps + n.usb.txBps;
+      document.getElementById('netTotalRx').textContent = '↓ ' + formatRate(sumRx);
+      document.getElementById('netTotalTx').textContent = '↑ ' + formatRate(sumTx);
+      document.getElementById('rx-5g').textContent = formatRate(n.cell5g.rxBps);
+      document.getElementById('tx-5g').textContent = formatRate(n.cell5g.txBps);
+      document.getElementById('rx-wifi').textContent = formatRate(n.wifi.rxBps);
+      document.getElementById('tx-wifi').textContent = formatRate(n.wifi.txBps);
+      document.getElementById('rx-usb').textContent = formatRate(n.usb.rxBps);
+      document.getElementById('tx-usb').textContent = formatRate(n.usb.txBps);
+
+      pushSeries(history.rx5g, n.cell5g.rxBps / 1048576);
+      pushSeries(history.tx5g, n.cell5g.txBps / 1048576);
+      pushSeries(history.rxWifi, n.wifi.rxBps / 1048576);
+      pushSeries(history.txWifi, n.wifi.txBps / 1048576);
+      pushSeries(history.rxUsb, n.usb.rxBps / 1048576);
+      pushSeries(history.txUsb, n.usb.txBps / 1048576);
+
+      renderDualWave('wave-5g', history.rx5g, history.tx5g);
+      renderDualWave('wave-wifi', history.rxWifi, history.txWifi);
+      renderDualWave('wave-usb', history.rxUsb, history.txUsb);
+
+      if (currentTab === 'docker') refreshDockerView();
+    }
+
+    async function refreshDockerView() {
+      const list = await DashboardDataAdapter.fetchDockerContainers();
+      const running = list.filter((c) => c.state === 'running');
+      document.getElementById('navDockerCount').textContent = running.length;
+      document.getElementById('dkFilterRunning').textContent = `正在运行 (${running.length})`;
+      document.getElementById('dkFilterAll').textContent = `全部容器 (${list.length})`;
+
+      const sumCpu = running.reduce((acc, c) => acc + c.cpu, 0);
+      const sumMemGb = running.reduce((acc, c) => acc + c.memMb, 0) / 1024;
+      document.getElementById('dkSumCpu').textContent = sumCpu.toFixed(1) + '%';
+      document.getElementById('dkSumMem').textContent = sumMemGb.toFixed(2) + ' GB';
+
+      const shown = dockerFilter === 'running' ? running : list;
+      document.getElementById('dockerTableBody').innerHTML = shown.map((c) => {
+        const stCls = c.state === 'running' ? 'st-running' : (c.state === 'paused' ? 'st-paused' : 'st-exited');
+        const dotColor = c.state === 'running' ? '#2dd4bf' : (c.state === 'paused' ? '#f59e0b' : '#64748b');
+        const memPct = c.memLimitMb ? Math.min(100, (c.memMb / c.memLimitMb) * 100) : 0;
+        return `
+          <div class="dk-row">
+            <div class="dk-name-cell"><span class="status-dot" style="background:${dotColor};"></span><span class="dk-name">${c.name}</span></div>
+            <div class="truncate mono" title="${c.image} (${c.ports})">${c.ports}</div>
+            <div><span class="state-badge ${stCls} mono">${c.status}</span></div>
+            <div class="inline-meter mono">
+              <span style="color:${c.cpu > 15 ? '#fbbf24' : '#e2e8f0'};">${c.state === 'running' ? c.cpu.toFixed(1) + '%' : '-'}</span>
+              <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, c.cpu * 3)}%;background:#2dd4bf;"></div></div>
+            </div>
+            <div class="inline-meter mono">
+              <span>${c.state !== 'exited' ? `${c.memMb} / ${c.memLimitMb}M` : '-'}</span>
+              <div class="bar-track"><div class="bar-fill" style="width:${memPct.toFixed(0)}%;background:#38bdf8;"></div></div>
+            </div>
+            <div class="truncate mono">${c.netIo}</div>
+          </div>`;
+      }).join('');
+    }
+
+    async function refreshNetworkView() {
+      if (!cachedNetDetails) cachedNetDetails = await DashboardDataAdapter.fetchNetworkDetails();
+      const items = cachedNetDetails[netGroup] || [];
+      document.getElementById('netDetailGrid').innerHTML = items.map((n) => `
+        <div class="net-detail-card">
+          <div class="nd-head">
+            <span class="nd-title"><span class="status-dot" style="background:${n.online ? '#2dd4bf' : '#64748b'};"></span>${n.title}</span>
+            <span class="iface-chip mono">${n.iface}</span>
+          </div>
+          <div class="kv-list">
+            <div class="kv-row"><span class="kv-k">连接状态</span><span class="kv-v mono" style="color:#5eead4;">${n.status}</span></div>
+            <div class="kv-row"><span class="kv-k">IPv4 地址</span><span class="kv-v copyable mono" onclick="copyText('${n.ipv4}')">${n.ipv4}</span></div>
+            <div class="kv-row"><span class="kv-k">IPv6 地址</span><span class="kv-v copyable mono" onclick="copyText('${n.ipv6}')">${n.ipv6}</span></div>
+            <div class="kv-row"><span class="kv-k">网关 / DNS</span><span class="kv-v mono">${n.gwDns}</span></div>
+            <div class="kv-row"><span class="kv-k">MAC / MTU</span><span class="kv-v mono">${n.macMtu}</span></div>
+            <div class="kv-row"><span class="kv-k">链路详情</span><span class="kv-v mono" style="color:#7dd3fc;">${n.linkInfo}</span></div>
+            <div class="kv-row"><span class="kv-k">累计流量</span><span class="kv-v mono">${n.totalTraffic}</span></div>
+          </div>
+        </div>`).join('');
+    }
+
+    /* ==================== 视图交互、纯享时钟模式、挖孔避让与防烧屏 ==================== */
+    function switchTab(tab) {
+      currentTab = tab;
+      const dash = document.getElementById('oledDashboard');
+      dash.setAttribute('data-active-tab', tab);
+      dash.classList.remove('zen-clock');
+      document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+      document.querySelectorAll('.tab-page').forEach((p) => p.classList.toggle('active', p.id === 'page-' + tab));
+      if (tab === 'docker') refreshDockerView();
+      if (tab === 'network') refreshNetworkView();
+    }
+
+    function enterZenClock(e) {
+      e.stopPropagation();
+      document.getElementById('oledDashboard').classList.add('zen-clock');
+    }
+
+    function handleDashboardTap() {
+      const dash = document.getElementById('oledDashboard');
+      if (dash.classList.contains('zen-clock')) {
+        dash.classList.remove('zen-clock');
+      }
+      resetIdleClockTimer();
+    }
+
+    let idleTimer = null;
+    function resetIdleClockTimer() {
+      const sec = ADAPTER_CONFIG.wallpaperEngine.idleAutoClockSec;
+      if (!sec || sec <= 0) return;
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        if (currentTab !== 'clock') switchTab('clock');
+      }, sec * 1000);
+    }
+
+    function toggleWeParticles() {
+      LucyLiveSceneEngine.particlesEnabled = !LucyLiveSceneEngine.particlesEnabled;
+      const btn = document.getElementById('btnFxToggle');
+      btn.classList.toggle('active', LucyLiveSceneEngine.particlesEnabled);
+      btn.textContent = LucyLiveSceneEngine.particlesEnabled ? '粒子开启 (流星/尾焰/飘烟)' : '粒子暂停 (静态省电)';
+    }
+
+    function spawnManualMeteor() {
+      if (!LucyLiveSceneEngine.particlesEnabled) toggleWeParticles();
+      LucyLiveSceneEngine.spawnMeteor(LucyLiveSceneEngine.ANCHORS.meteorEmitter2);
+    }
+
+    function setDockerFilter(mode) {
+      dockerFilter = mode;
+      document.getElementById('dkFilterRunning').classList.toggle('active', mode === 'running');
+      document.getElementById('dkFilterAll').classList.toggle('active', mode === 'all');
+      refreshDockerView();
+    }
+
+    function setNetGroup(group) {
+      netGroup = group;
+      document.getElementById('netGroupMain').classList.toggle('active', group === 'main');
+      document.getElementById('netGroupVirt').classList.toggle('active', group === 'virtual');
+      refreshNetworkView();
+    }
+
+    function copyText(val) {
+      const cleanIp = val.split('/')[0];
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(cleanIp).catch(() => {});
+      const tip = document.getElementById('copyToast');
+      tip.textContent = `已复制 ${cleanIp}`;
+      tip.classList.add('show');
+      setTimeout(() => tip.classList.remove('show'), 1600);
+    }
+
+    function setHoleSide(side) {
+      document.getElementById('oledDashboard').setAttribute('data-hole', side);
+      document.getElementById('k40sBezel').setAttribute('data-orientation', side);
+      document.getElementById('btnHoleLeft').classList.toggle('active', side === 'left');
+      document.getElementById('btnHoleRight').classList.toggle('active', side === 'right');
+    }
+
+    function toggleGuide() {
+      const on = document.getElementById('k40sBezel').classList.toggle('show-guide');
+      document.getElementById('btnGuide').classList.toggle('active', on);
+    }
+
+    // OLED 防烧屏：每 60 秒 ±2px 无感环形微移（同时保护动态时钟与监控卡片）
+    const SHIFT_PATH = [[0, 0], [2, 1], [1, 2], [-1, 2], [-2, 1], [-2, -1], [-1, -2], [1, -2]];
+    let shiftIdx = 0;
+    function triggerPixelShift() {
+      shiftIdx = (shiftIdx + 1) % SHIFT_PATH.length;
+      const [dx, dy] = SHIFT_PATH[shiftIdx];
+      document.getElementById('pixelShiftStage').style.transform = `translate(${dx}px, ${dy}px)`;
+      document.getElementById('btnShiftDemo').textContent = `微移 (${dx},${dy})`;
+      document.getElementById('topShiftCapsule').textContent = `防烧屏 (${dx},${dy})`;
+    }
+    setInterval(triggerPixelShift, 60000);
+
+    function toggleNightDim() {
+      const dim = document.getElementById('oledDashboard').classList.toggle('night-dim');
+      document.getElementById('btnNightDim').classList.toggle('on', dim);
+    }
+
+    let wakeLockSentinel = null;
+    let wakeLockWanted = true;
+    async function acquireWakeLock() {
+      if (!wakeLockWanted || !('wakeLock' in navigator)) return;
+      try { wakeLockSentinel = await navigator.wakeLock.request('screen'); } catch (_) {}
+    }
+    function toggleWakeLock() {
+      wakeLockWanted = !wakeLockWanted;
+      document.getElementById('btnWakeLock').classList.toggle('on', wakeLockWanted);
+      if (wakeLockWanted) acquireWakeLock();
+      else if (wakeLockSentinel) { wakeLockSentinel.release().catch(() => {}); wakeLockSentinel = null; }
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && wakeLockWanted) acquireWakeLock();
+    });
+
+    function toggleThermalStress() {
+      MockGenerator.thermalStress = !MockGenerator.thermalStress;
+      document.getElementById('btnStress').classList.toggle('warn-active', MockGenerator.thermalStress);
+      renderOverview(MockGenerator.nextOverviewTick());
+    }
+
+    function toggleFullscreenDevice() {
+      document.body.classList.toggle('fullscreen-device');
+      syncCanvasSize();
+      fitBezelScale();
+    }
+
+    function syncCanvasSize() {
+      const dash = document.getElementById('oledDashboard');
+      const cvs = document.getElementById('weLiveCanvas');
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = dash.clientWidth || 873;
+      const h = dash.clientHeight || 393;
+      cvs.width = Math.round(w * dpr);
+      cvs.height = Math.round(h * dpr);
+    }
+
+    function setConnectionAlive(alive) {
+      const dot = document.getElementById('connDot');
+      dot.style.background = alive ? '#2dd4bf' : '#fb7185';
+    }
+
+    function fitBezelScale() {
+      const scaler = document.getElementById('stageScaler');
+      const bezel = document.getElementById('k40sBezel');
+      if (document.body.classList.contains('fullscreen-device')) {
+        bezel.style.transform = 'none';
+        scaler.style.height = '100vh';
+        return;
+      }
+      const availW = scaler.clientWidth;
+      if (availW <= 0) return;
+      const baseW = 897, baseH = 417;
+      const scale = Math.min(1, availW / baseW);
+      bezel.style.transform = `scale(${scale})`;
+      scaler.style.height = Math.ceil(baseH * scale) + 'px';
+    }
+    window.addEventListener('resize', () => { fitBezelScale(); syncCanvasSize(); });
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(fitBezelScale).observe(document.getElementById('stageScaler'));
+    }
+
+    /* ==================== 启动与自检 ==================== */
+    (function bootstrap() {
+      console.assert(formatRate(1572864) === '1.50 MB/s', '速率换算自检失败');
+      console.assert(tempLevelClass(78) === 'temp-hot', '温度分级自检失败');
+      console.assert(typeof LucyLiveSceneEngine.init === 'function', 'WE 粒子引擎初始化异常');
+
+      initSpectrumBars();
+      fitBezelScale();
+      syncCanvasSize();
+      const texUrl = ADAPTER_CONFIG.wallpaperEngine.textureUrl;
+      const dockEl = document.getElementById('lucyDockPortrait');
+      if (texUrl) {
+        dockEl.style.backgroundImage = `url("${texUrl}")`;
+      } else {
+        dockEl.style.background = 'radial-gradient(circle at 65% 28%, rgba(56,189,248,0.26) 0%, rgba(167,139,250,0.14) 42%, #04060e 85%)';
+      }
+      LucyLiveSceneEngine.init(texUrl);
+      acquireWakeLock();
+      DashboardDataAdapter.subscribeOverview(renderOverview);
+    })();
+  </script>
+</body>
+</html>
